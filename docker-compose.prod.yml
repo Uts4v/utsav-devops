@@ -1,3 +1,4 @@
+# docker-compose.prod.yml
 services:
   db:
     image: postgres:16
@@ -39,14 +40,27 @@ services:
     networks:
       - app-network
 
+  apisix:
+    image: apache/apisix:3.15.0-debian
+    restart: unless-stopped
+    environment:
+      - APISIX_STAND_ALONE=true
+    volumes:
+      - ./apisix_conf/config.yaml:/usr/local/apisix/conf/config.yaml:ro
+      - ./apisix_conf/apisix.yaml:/usr/local/apisix/conf/apisix.yaml:ro
+    depends_on:
+      - backend1
+      - backend2
+    networks:
+      - app-network
+
   frontend:
     image: ghcr.io/uts4v/utsav-devops-frontend:latest
     restart: unless-stopped
     ports:
-      - "8080:80"
+      - "80:80"
     depends_on:
-      - backend1
-      - backend2
+      - apisix
     networks:
       - app-network
 

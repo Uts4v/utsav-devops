@@ -1,0 +1,39 @@
+routes:
+  # Login: 5 POST attempts per minute per IP
+  - id: login-limit
+    uri: /login
+    methods: ["POST"]
+    priority: 10
+    upstream_id: backend2
+    plugins:
+      limit-count:
+        count: 5
+        time_window: 60
+        key_type: var
+        key: remote_addr
+        policy: local
+        rejected_code: 429
+        rejected_msg: "Too many login attempts. Try again in a minute."
+
+  - id: backend1
+    uri: /signup
+    upstream_id: backend1
+
+  - id: backend2
+    uris:
+      - /login
+      - /logout
+      - /dashboard
+    upstream_id: backend2
+
+upstreams:
+  - id: backend1
+    type: roundrobin
+    nodes:
+      "backend1:5000": 1
+
+  - id: backend2
+    type: roundrobin
+    nodes:
+      "backend2:5000": 1
+#END

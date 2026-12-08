@@ -1,0 +1,12 @@
+deployment:
+  role: data_plane
+  role_data_plane:
+    config_provider: yaml
+
+nginx_config:
+  http:
+    # Take the real client IP from nginx, otherwise every user shares one limit
+    real_ip_header: "X-Real-IP"
+    real_ip_from:
+      - 172.16.0.0/12
+      - 192.168.0.0/16
