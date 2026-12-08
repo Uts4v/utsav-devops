@@ -17,7 +17,17 @@ routes:
 
   - id: backend1
     uri: /signup
+    methods: ["POST"]
     upstream_id: backend1
+    plugins:
+      limit-count:
+        count: 5
+        time_window: 60
+        key_type: var
+        key: remote_addr
+        policy: local
+        rejected_code: 429
+        rejected_msg: "Too many signup attempts. Try again in a minute."
 
   - id: backend2
     uris:
