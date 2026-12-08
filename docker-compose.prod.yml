@@ -1,36 +1,4 @@
-
 services:
-  etcd:
-    image: quay.io/coreos/etcd:v3.5.36
-    restart: unless-stopped
-    command:
-      - /usr/local/bin/etcd
-      - --name=etcd
-      - --data-dir=/etcd-data
-      - --listen-client-urls=http://0.0.0.0:2379
-      - --advertise-client-urls=http://etcd:2379
-      - --listen-peer-urls=http://0.0.0.0:2380
-      - --initial-advertise-peer-urls=http://etcd:2380
-      - --initial-cluster=etcd=http://etcd:2380
-      - --initial-cluster-state=new
-    volumes:
-      - etcd_data:/etcd-data
-    networks:
-      - utsav-network
-
-  apisix:
-    image: apache/apisix:3.4.0-debian
-    restart: unless-stopped
-    volumes:
-      - ./apisix/conf/config.yaml:/usr/local/apisix/conf/config.yaml:ro
-    depends_on:
-      - etcd
-    ports:
-      - "9080:9080"
-      - "127.0.0.1:9180:9180"
-    networks:
-      - utsav-network
-
   db:
     image: postgres:16
     restart: unless-stopped
@@ -42,7 +10,7 @@ services:
       - postgres_data:/var/lib/postgresql/data
       - ./database/init:/docker-entrypoint-initdb.d:ro
     networks:
-      - utsav-network
+      - app-network
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
       interval: 5s
@@ -58,7 +26,7 @@ services:
       db:
         condition: service_healthy
     networks:
-      - utsav-network
+      - app-network
 
   backend2:
     image: ghcr.io/uts4v/utsav-devops-backend2:latest
@@ -69,7 +37,7 @@ services:
       db:
         condition: service_healthy
     networks:
-      - utsav-network
+      - app-network
 
   frontend:
     image: ghcr.io/uts4v/utsav-devops-frontend:latest
@@ -77,14 +45,14 @@ services:
     ports:
       - "8080:80"
     depends_on:
-      - apisix
+      - backend1
+      - backend2
     networks:
-      - utsav-network
+      - app-network
 
 volumes:
   postgres_data:
-  etcd_data:
 
 networks:
-  utsav-network:
-    external: true
+  app-network:
+    driver: bridge
