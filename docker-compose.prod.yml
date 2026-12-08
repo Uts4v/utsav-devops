@@ -58,7 +58,7 @@ services:
     image: ghcr.io/uts4v/utsav-devops-frontend:latest
     restart: unless-stopped
     ports:
-      - "80:80"
+      - "127.0.0.1:8080:80"
     depends_on:
       - apisix
     networks:
