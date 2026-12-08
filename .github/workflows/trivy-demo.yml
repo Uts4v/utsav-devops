@@ -22,9 +22,7 @@ jobs:
           FROM python:3.11-slim
           COPY app.py .
           CMD ["python", "app.py"]
-          EOF
-          token="ghp_$(printf '1%.0s' {1..36})"
-          printf 'GITHUB_TOKEN=%s\n' "$token" > demo/.env
+          EOF*
 
       - name: Dockerfile misconfiguration (HIGH)
         uses: aquasecurity/trivy-action@v0.36.0
