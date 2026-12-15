@@ -1,0 +1,27 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: backend1
+  namespace: utsav
+spec:
+  selector:
+    matchLabels:
+      app: backend1
+  namespaceSelector:
+    matchNames: [utsav]
+  endpoints:
+    - { port: http, path: /metrics, interval: 15s }
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: backend2
+  namespace: utsav
+spec:
+  selector:
+    matchLabels:
+      app: backend2
+  namespaceSelector:
+    matchNames: [utsav]
+  endpoints:
+    - { port: http, path: /metrics, interval: 15s }

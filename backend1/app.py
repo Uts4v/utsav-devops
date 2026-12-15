@@ -1,10 +1,23 @@
-
 import os
+from prometheus_client import Counter, generate_latest, CONTENT_TYPE_LATEST
 import psycopg2
 from flask import Flask, request, jsonify
 from werkzeug.security import generate_password_hash
 
 app = Flask(__name__)
+REQUESTS = Counter("http_requests_total", "Total HTTP requests", ["app", "method", "endpoint"])
+
+@app.before_request
+def count_request():
+    REQUESTS.labels(app="backend1", method=request.method, endpoint=request.endpoint or "unknown").inc()
+
+@app.route("/metrics")
+def metrics():
+    return generate_latest(), 200, {"Content-Type": CONTENT_TYPE_LATEST}
+
+@app.route("/healthz")
+def healthz():
+    return jsonify({"status": "ok"}), 200
 
 def get_db_connection():
     return psycopg2.connect(
@@ -31,6 +44,7 @@ def signup():
 
     password_hash = generate_password_hash(password)
 
+    conn = None
     try:
         conn = get_db_connection()
         cur = conn.cursor()
@@ -46,21 +60,21 @@ def signup():
 
         user_id = cur.fetchone()[0]
         conn.commit()
-
         cur.close()
         conn.close()
 
-        return jsonify({
-            "message": "Signup successful",
-            "user_id": user_id
-        }), 201
+        return jsonify({"message": "Signup successful", "user_id": user_id}), 201
 
     except psycopg2.IntegrityError:
-        conn.rollback()
-        conn.close()
+        if conn:
+            conn.rollback()
+            conn.close()
         return jsonify({"error": "Username or email already exists"}), 409
 
-    except Exception as e:
+    except Exception:
+        if conn:
+            conn.rollback()
+            conn.close()
         return jsonify({"error": "Database operation failed"}), 500
 
 if __name__ == "__main__":

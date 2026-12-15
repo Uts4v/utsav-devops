@@ -1,0 +1,23 @@
+---
+- name: Build and load images into kind
+  block:
+    - name: Build image
+      community.docker.docker_image:
+        name: "utsav-{{ item.name }}"
+        tag: "{{ image_tag }}"
+        source: build
+        force_source: true
+        build:
+          path: "{{ repo_root }}/{{ item.dir }}"
+          dockerfile: Dockerfile
+
+    - name: Load image into kind
+      ansible.builtin.command:
+        cmd: "kind load docker-image utsav-{{ item.name }}:{{ image_tag }} --name {{ kind_cluster_name }}"
+  loop:
+    - { name: backend1, dir: backend1 }
+    - { name: backend2, dir: backend2 }
+    - { name: frontend, dir: frontend }
+    - { name: mailer, dir: mailer }
+  loop_control:
+    label: "{{ item.name }}"

@@ -1,0 +1,113 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: apisix-config
+  namespace: utsav
+data:
+  config.yaml: |
+    deployment:
+      role: data_plane
+      role_data_plane:
+        config_provider: yaml
+    nginx_config:
+      http:
+        real_ip_header: "X-Real-IP"
+        real_ip_from:
+          - 172.16.0.0/12
+          - 192.168.0.0/16
+          - 10.0.0.0/8
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: apisix-routes
+  namespace: utsav
+data:
+  apisix.yaml: |
+    routes:
+      - id: login-limit
+        uri: /login
+        methods: ["POST"]
+        priority: 10
+        upstream_id: backend2
+        plugins:
+          limit-count:
+            count: 5
+            time_window: 60
+            key_type: var
+            key: remote_addr
+            policy: local
+            rejected_code: 429
+            rejected_msg: "Too many login attempts. Try again in a minute."
+      - id: backend1
+        uri: /signup
+        methods: ["POST"]
+        upstream_id: backend1
+        plugins:
+          limit-count:
+            count: 5
+            time_window: 60
+            key_type: var
+            key: remote_addr
+            policy: local
+            rejected_code: 429
+            rejected_msg: "Too many signup attempts. Try again in a minute."
+      - id: backend2
+        uris: ["/login", "/logout", "/dashboard"]
+        upstream_id: backend2
+    upstreams:
+      - id: backend1
+        type: roundrobin
+        nodes:
+          "backend1:5000": 1
+      - id: backend2
+        type: roundrobin
+        nodes:
+          "backend2:5000": 1
+    #END
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: apisix
+  namespace: utsav
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: apisix
+  template:
+    metadata:
+      labels:
+        app: apisix
+    spec:
+      containers:
+        - name: apisix
+          image: apache/apisix:3.15.0-debian
+          env:
+            - { name: APISIX_STAND_ALONE, value: "true" }
+          ports:
+            - { name: http, containerPort: 9080 }
+          volumeMounts:
+            - { name: config, mountPath: /usr/local/apisix/conf/config.yaml, subPath: config.yaml, readOnly: true }
+            - { name: routes, mountPath: /usr/local/apisix/conf/apisix.yaml, subPath: apisix.yaml, readOnly: true }
+          readinessProbe:
+            tcpSocket: { port: http }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+      volumes:
+        - name: config
+          configMap: { name: apisix-config }
+        - name: routes
+          configMap: { name: apisix-routes }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: apisix
+  namespace: utsav
+spec:
+  selector:
+    app: apisix
+  ports:
+    - { name: http, port: 9080, targetPort: http }

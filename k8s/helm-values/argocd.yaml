@@ -1,0 +1,5 @@
+server:
+  insecure: true
+  service:
+    type: ClusterIP
+    port: 80

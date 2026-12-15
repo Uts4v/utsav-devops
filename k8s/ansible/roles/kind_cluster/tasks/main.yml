@@ -1,0 +1,24 @@
+---
+- name: Get existing kind clusters
+  ansible.builtin.command: kind get clusters
+  register: kind_clusters
+  changed_when: false
+
+- name: Create kind cluster
+  ansible.builtin.command:
+    cmd: "kind create cluster --name {{ kind_cluster_name }} --config {{ playbook_dir }}/files/kind-config.yaml"
+  when: kind_cluster_name not in kind_clusters.stdout_lines
+
+- name: Wait for nodes to be Ready
+  ansible.builtin.command:
+    cmd: "kubectl --context kind-{{ kind_cluster_name }} wait --for=condition=Ready nodes --all --timeout=180s"
+  changed_when: false
+
+- name: Show cluster info
+  ansible.builtin.command: "kubectl --context kind-{{ kind_cluster_name }} cluster-info"
+  register: cluster_info
+  changed_when: false
+
+- name: Print cluster info
+  ansible.builtin.debug:
+    var: cluster_info.stdout

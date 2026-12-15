@@ -1,0 +1,6 @@
+repo_root: "{{ playbook_dir }}/../.."
+kind_cluster_name: utsav
+image_tag: dev
+helm_version: v3.16.4
+helm_bin_dir: "{{ lookup('env', 'HOME') }}/.local/bin"
+helm_bin: "{{ helm_bin_dir }}/helm"

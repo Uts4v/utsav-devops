@@ -1,0 +1,13 @@
+---
+- name: Provision local Kubernetes practice stack for utsav
+  hosts: local
+  gather_facts: true
+  roles:
+    - role: prereqs
+      tags: [prereqs]
+    - role: kind_cluster
+      tags: [cluster]
+    - role: images
+      tags: [images]
+    - role: bootstrap
+      tags: [bootstrap]

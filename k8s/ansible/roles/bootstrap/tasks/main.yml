@@ -1,0 +1,79 @@
+---
+- name: Create namespaces
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: "{{ item }}"
+  loop: [utsav, monitoring, argocd, keda]
+
+- name: Create app Secret from .env
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: utsav-secrets
+        namespace: utsav
+      type: Opaque
+      stringData:
+        DB_HOST: db
+        DB_NAME: "{{ lookup('env', 'DB_NAME') }}"
+        DB_USER: "{{ lookup('env', 'DB_USER') }}"
+        DB_PASSWORD: "{{ lookup('env', 'DB_PASSWORD') }}"
+        SECRET_KEY: "{{ lookup('env', 'SECRET_KEY') }}"
+        SMTP_HOST: "{{ lookup('env', 'SMTP_HOST') | default('') }}"
+        SMTP_PORT: "{{ lookup('env', 'SMTP_PORT') | default('587') }}"
+        SMTP_USER: "{{ lookup('env', 'SMTP_USER') | default('') }}"
+        SMTP_PASSWORD: "{{ lookup('env', 'SMTP_PASSWORD') | default('') }}"
+        MAIL_FROM: "{{ lookup('env', 'MAIL_FROM') | default('') }}"
+
+- name: Add Helm repositories
+  kubernetes.core.helm_repository:
+    name: "{{ item.name }}"
+    repo_url: "{{ item.url }}"
+    binary_path: "{{ helm_bin }}"
+  loop:
+    - { name: prometheus-community, url: https://prometheus-community.github.io/helm-charts }
+    - { name: argo, url: https://argoproj.github.io/argo-helm }
+    - { name: kedacore, url: https://kedacore.github.io/charts }
+
+- name: Install kube-prometheus-stack
+  kubernetes.core.helm:
+    name: prometheus
+    chart_ref: prometheus-community/kube-prometheus-stack
+    release_namespace: monitoring
+    create_namespace: true
+    values_files: ["{{ playbook_dir }}/../helm-values/prometheus.yaml"]
+    wait: true
+    timeout: "10m0s"
+    binary_path: "{{ helm_bin }}"
+
+- name: Install ArgoCD
+  kubernetes.core.helm:
+    name: argocd
+    chart_ref: argo/argo-cd
+    release_namespace: argocd
+    create_namespace: true
+    values_files: ["{{ playbook_dir }}/../helm-values/argocd.yaml"]
+    wait: true
+    timeout: "10m0s"
+    binary_path: "{{ helm_bin }}"
+
+- name: Install KEDA
+  kubernetes.core.helm:
+    name: keda
+    chart_ref: kedacore/keda
+    release_namespace: keda
+    create_namespace: true
+    wait: true
+    timeout: "10m0s"
+    binary_path: "{{ helm_bin }}"
+
+- name: Apply ArgoCD Application
+  kubernetes.core.k8s:
+    state: present
+    src: "{{ playbook_dir }}/../base/argocd-app.yaml"

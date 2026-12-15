@@ -1,0 +1,61 @@
+---
+- name: Check required commands
+  ansible.builtin.shell: "command -v {{ item }}"
+  register: prereq_check
+  failed_when: false
+  changed_when: false
+  loop: [docker, kind, kubectl]
+
+- name: Fail when a prerequisite is missing
+  ansible.builtin.fail:
+    msg: "Missing prerequisite: {{ item.item }}"
+  when: item.rc != 0
+  loop: "{{ prereq_check.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: Ensure Docker daemon is running
+  ansible.builtin.command: docker info
+  changed_when: false
+
+- name: Ensure helm directory exists
+  ansible.builtin.file:
+    path: "{{ helm_bin_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Check for helm
+  ansible.builtin.stat:
+    path: "{{ helm_bin }}"
+  register: helm_stat
+
+- name: Download Helm
+  ansible.builtin.get_url:
+    url: "https://get.helm.sh/helm-{{ helm_version }}-linux-amd64.tar.gz"
+    dest: "/tmp/helm-{{ helm_version }}-linux-amd64.tar.gz"
+    mode: "0644"
+  when: not helm_stat.stat.exists
+
+- name: Extract Helm
+  ansible.builtin.unarchive:
+    src: "/tmp/helm-{{ helm_version }}-linux-amd64.tar.gz"
+    dest: "/tmp"
+    remote_src: true
+  when: not helm_stat.stat.exists
+
+- name: Install Helm binary
+  ansible.builtin.copy:
+    src: "/tmp/linux-amd64/helm"
+    dest: "{{ helm_bin }}"
+    mode: "0755"
+    remote_src: true
+  when: not helm_stat.stat.exists
+
+- name: Show Helm version
+  ansible.builtin.command: "{{ helm_bin }} version --short"
+  register: helm_version_out
+  changed_when: false
+
+- name: Print Helm version
+  ansible.builtin.debug:
+    var: helm_version_out.stdout

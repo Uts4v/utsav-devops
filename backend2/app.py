@@ -1,17 +1,25 @@
-
 import os
+from prometheus_client import Counter, generate_latest, CONTENT_TYPE_LATEST
 import psycopg2
 from flask import Flask, request, jsonify, session
 from werkzeug.security import check_password_hash
 
 app = Flask(__name__)
-
 app.secret_key = os.getenv("SECRET_KEY", "development-only-change-this")
+app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
+REQUESTS = Counter("http_requests_total", "Total HTTP requests", ["app", "method", "endpoint"])
 
-app.config.update(
-    SESSION_COOKIE_HTTPONLY=True,
-    SESSION_COOKIE_SAMESITE="Lax"
-)
+@app.before_request
+def count_request():
+    REQUESTS.labels(app="backend2", method=request.method, endpoint=request.endpoint or "unknown").inc()
+
+@app.route("/metrics")
+def metrics():
+    return generate_latest(), 200, {"Content-Type": CONTENT_TYPE_LATEST}
+
+@app.route("/healthz")
+def healthz():
+    return jsonify({"status": "ok"}), 200
 
 def get_db_connection():
     return psycopg2.connect(
@@ -25,7 +33,6 @@ def get_db_connection():
 @app.route("/login", methods=["POST"])
 def login():
     data = request.get_json(silent=True) or {}
-
     email = data.get("email", "").strip().lower()
     password = data.get("password", "")
 
@@ -33,16 +40,10 @@ def login():
         return jsonify({"error": "Email and password are required"}), 400
 
     conn = None
-
     try:
         conn = get_db_connection()
         cur = conn.cursor()
-
-        cur.execute(
-            "SELECT id, username, password_hash FROM users WHERE email = %s",
-            (email,)
-        )
-
+        cur.execute("SELECT id, username, password_hash FROM users WHERE email = %s", (email,))
         user = cur.fetchone()
         cur.close()
 
@@ -51,40 +52,25 @@ def login():
 
         session.clear()
         session["user_id"] = user[0]
-
-        return jsonify({
-            "message": "Login successful",
-            "user_id": user[0],
-            "username": user[1]
-        }), 200
-
+        return jsonify({"message": "Login successful", "user_id": user[0], "username": user[1]}), 200
     except Exception:
         app.logger.exception("Login failed")
         return jsonify({"error": "Internal server error"}), 500
-
     finally:
         if conn:
             conn.close()
 
-
 @app.route("/dashboard", methods=["GET"])
 def dashboard():
     user_id = session.get("user_id")
-
     if not user_id:
         return jsonify({"error": "Please log in first"}), 401
 
     conn = None
-
     try:
         conn = get_db_connection()
         cur = conn.cursor()
-
-        cur.execute(
-            "SELECT id, username, email FROM users WHERE id = %s",
-            (user_id,)
-        )
-
+        cur.execute("SELECT id, username, email FROM users WHERE id = %s", (user_id,))
         user = cur.fetchone()
         cur.close()
 
@@ -92,20 +78,13 @@ def dashboard():
             session.clear()
             return jsonify({"error": "User not found"}), 401
 
-        return jsonify({
-            "user_id": user[0],
-            "username": user[1],
-            "email": user[2]
-        }), 200
-
+        return jsonify({"user_id": user[0], "username": user[1], "email": user[2]}), 200
     except Exception:
         app.logger.exception("Dashboard request failed")
         return jsonify({"error": "Internal server error"}), 500
-
     finally:
         if conn:
             conn.close()
-
 
 @app.route("/logout", methods=["POST"])
 def logout():

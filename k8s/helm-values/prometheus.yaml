@@ -1,0 +1,13 @@
+prometheus:
+  prometheusSpec:
+    retention: 7d
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+grafana:
+  adminPassword: admin
+  enabled: true
+  service:
+    type: ClusterIP
+    port: 80
+alertmanager:
+  enabled: false
