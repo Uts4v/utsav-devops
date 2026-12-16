@@ -10,3 +10,9 @@ nginx_config:
     real_ip_from:
       - 172.16.0.0/12
       - 192.168.0.0/16
+
+plugin_attr:
+  prometheus:
+    export_addr:
+      ip: 0.0.0.0
+      port: 9091
