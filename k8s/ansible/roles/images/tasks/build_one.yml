@@ -1,0 +1,15 @@
+---
+- name: Build {{ item.name }} image
+  community.docker.docker_image:
+    name: "utsav-{{ item.name }}"
+    tag: "{{ image_tag }}"
+    source: build
+    force_source: true
+    build:
+      path: "{{ repo_root }}/{{ item.dir }}"
+      dockerfile: Dockerfile
+
+- name: Load {{ item.name }} into kind
+  ansible.builtin.command:
+    cmd: "kind load docker-image utsav-{{ item.name }}:{{ image_tag }} --name {{ kind_cluster_name }}"
+  changed_when: true

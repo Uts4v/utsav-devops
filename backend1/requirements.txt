@@ -3,4 +3,3 @@ psycopg2-binary
 werkzeug
 gunicorn
 prometheus-client==0.21.1
-prometheus-client==0.21.1
