@@ -54,6 +54,15 @@ jobs:
           source: "docker-compose.prod.yml,deploy/nginx/app.conf,apisix_conf/config.yaml,apisix_conf/apisix.yaml,mailer/Dockerfile,mailer/requirements.txt,mailer/send_daily.py"
           target: "/home/utsav/devops/utsav-devops"
 
+      - name: Copy k8s manifests to server
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          source: "k8s"
+          target: "/home/utsav/devops/utsav-devops"
+
       - name: Deploy application and monitoring
         uses: appleboy/ssh-action@v1.2.0
         env:

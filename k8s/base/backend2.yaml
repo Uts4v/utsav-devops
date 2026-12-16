@@ -13,12 +13,13 @@ spec:
       labels:
         app: backend2
     spec:
+      terminationGracePeriodSeconds: 30
       containers:
         - name: backend2
           image: utsav-backend2:dev
           imagePullPolicy: IfNotPresent
           command: ["gunicorn"]
-          args: ["--bind", "0.0.0.0:5000", "--workers", "1", "--access-logfile", "-", "--error-logfile", "-", "app:app"]
+          args: ["--bind", "0.0.0.0:5000", "--workers", "2", "--threads", "2", "--timeout", "60", "--access-logfile", "-", "--error-logfile", "-", "app:app"]
           envFrom:
             - secretRef: { name: utsav-secrets }
           ports:
@@ -27,13 +28,17 @@ spec:
             httpGet: { path: /healthz, port: http }
             initialDelaySeconds: 5
             periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
           livenessProbe:
             httpGet: { path: /healthz, port: http }
-            initialDelaySeconds: 15
+            initialDelaySeconds: 20
             periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
           resources:
-            requests: { cpu: 50m, memory: 128Mi }
-            limits: { cpu: 500m, memory: 256Mi }
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: "1", memory: 512Mi }
 ---
 apiVersion: v1
 kind: Service
