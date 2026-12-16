@@ -97,4 +97,8 @@ jobs:
             docker compose exec -T grafana grafana cli admin reset-admin-password "$GRAFANA_ADMIN_PASSWORD"
 
             docker image prune -f
+
+            echo "---- app ----"
+            docker compose -f /home/utsav/devops/utsav-devops/docker-compose.prod.yml ps
+            echo "---- monitoring ----"
             docker compose ps
