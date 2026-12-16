@@ -129,13 +129,11 @@ jobs:
 
             # --- install ansible + python deps ---
             if ! command -v ansible-playbook >/dev/null 2>&1; then
-              if command -v pip3 >/dev/null 2>&1; then
-                pip3 install --user ansible
-              else
-                sudo apt-get update -y && sudo apt-get install -y ansible python3-pip
-              fi
+              sudo apt-get update -y
+              sudo apt-get install -y ansible
             fi
-            python3 -m pip install --user --upgrade kubernetes docker pyyaml
+            sudo apt-get install -y python3-kubernetes python3-docker python3-yaml python3-pip || true
+            python3 -m pip install --user --break-system-packages --upgrade kubernetes docker pyyaml || true
             ansible-galaxy collection install kubernetes.core community.docker --upgrade
 
             # --- load app env for secret rendering ---
