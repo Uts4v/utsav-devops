@@ -5,12 +5,14 @@ on:
     workflows: ["Build and Push Docker Images"]
     types:
       - completed
+  workflow_dispatch:
 
 jobs:
   deploy:
     if: >-
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.head_branch == 'main'
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-latest
 
     steps:
@@ -54,13 +56,13 @@ jobs:
           source: "docker-compose.prod.yml,deploy/nginx/app.conf,apisix_conf/config.yaml,apisix_conf/apisix.yaml,mailer/Dockerfile,mailer/requirements.txt,mailer/send_daily.py"
           target: "/home/utsav/devops/utsav-devops"
 
-      - name: Copy k8s manifests to server
+      - name: Copy source and k8s to server
         uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.SERVER_HOST }}
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SERVER_SSH_KEY }}
-          source: "k8s"
+          source: "k8s,backend1,backend2,frontend,mailer,database"
           target: "/home/utsav/devops/utsav-devops"
 
       - name: Deploy application and monitoring
@@ -79,7 +81,7 @@ jobs:
 
             echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USERNAME" --password-stdin
 
-            # ---- App ----
+            # ---- App (docker compose) ----
             cd /home/utsav/devops/utsav-devops
             docker compose -f docker-compose.prod.yml pull
             docker compose -f docker-compose.prod.yml up -d
@@ -94,7 +96,7 @@ jobs:
 
             docker compose up -d --force-recreate
             sleep 15
-            docker compose exec -T grafana grafana cli admin reset-admin-password "$GRAFANA_ADMIN_PASSWORD"
+            docker compose exec -T grafana grafana cli admin reset-admin-password "$GRAFANA_ADMIN_PASSWORD" || true
 
             docker image prune -f
 
@@ -102,3 +104,47 @@ jobs:
             docker compose -f /home/utsav/devops/utsav-devops/docker-compose.prod.yml ps
             echo "---- monitoring ----"
             docker compose ps
+
+      - name: Apply Kubernetes stack (Ansible/Prometheus/ArgoCD/KEDA)
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          command_timeout: 30m
+          script: |
+            set -e
+            export PATH="$HOME/.local/bin:/usr/local/bin:$PATH"
+            mkdir -p "$HOME/.local/bin"
+
+            # --- install kubectl/kind if missing ---
+            if ! command -v kubectl >/dev/null 2>&1; then
+              curl -fsSL -o /tmp/kubectl "https://dl.k8s.io/release/$(curl -fsSL https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+              install -m 0755 /tmp/kubectl "$HOME/.local/bin/kubectl"
+            fi
+            if ! command -v kind >/dev/null 2>&1; then
+              curl -fsSL -o /tmp/kind https://kind.sigs.k8s.io/dl/v0.25.0/kind-linux-amd64
+              install -m 0755 /tmp/kind "$HOME/.local/bin/kind"
+            fi
+
+            # --- install ansible + python deps ---
+            if ! command -v ansible-playbook >/dev/null 2>&1; then
+              if command -v pip3 >/dev/null 2>&1; then
+                pip3 install --user ansible
+              else
+                sudo apt-get update -y && sudo apt-get install -y ansible python3-pip
+              fi
+            fi
+            python3 -m pip install --user --upgrade kubernetes docker pyyaml
+            ansible-galaxy collection install kubernetes.core community.docker --upgrade
+
+            # --- load app env for secret rendering ---
+            set -a
+            [ -f /home/utsav/devops/utsav-devops/.env ] && . /home/utsav/devops/utsav-devops/.env
+            set +a
+
+            cd /home/utsav/devops/utsav-devops/k8s/ansible
+            ansible-playbook -i inventory/hosts.ini site.yml
+
+            echo "---- k8s ----"
+            kubectl --context kind-utsav get pods -A
